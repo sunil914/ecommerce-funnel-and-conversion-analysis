@@ -200,6 +200,15 @@ def validate(payload: bytes) -> dict[str, Decimal | int]:
                     f"line {line_number}."
                 )
 
+        if (
+            flags["discount_applied_flag"]
+            and not flags["purchase_completed_flag"]
+        ):
+            raise ValueError(
+                f"Discount Applied requires a completed purchase on "
+                f"line {line_number}."
+            )
+
         progression = (
             flags["visited_website_flag"],
             flags["viewed_product_flag"],
@@ -253,13 +262,17 @@ def validate(payload: bytes) -> dict[str, Decimal | int]:
                 f"{field} mismatch: expected {EXPECTED_TOTALS[field]:,}, "
                 f"got {stage_totals[field]:,}"
             )
-    if revenue != EXPECTED_REVENUE:
+    reconciled_revenue = revenue.quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+    if reconciled_revenue != EXPECTED_REVENUE:
         raise ValueError(
-            f"Revenue mismatch: expected {EXPECTED_REVENUE}, got {revenue}"
+            "Revenue mismatch after cent reconciliation: expected "
+            f"{EXPECTED_REVENUE}, got {reconciled_revenue}"
         )
 
     purchases = stage_totals["purchase_completed_flag"]
-    average_order_value = (revenue / purchases).quantize(
+    average_order_value = (reconciled_revenue / purchases).quantize(
         Decimal("0.01"), rounding=ROUND_HALF_UP
     )
     if average_order_value != EXPECTED_AOV:
@@ -275,7 +288,7 @@ def validate(payload: bytes) -> dict[str, Decimal | int]:
         "carts": stage_totals["added_to_cart_flag"],
         "checkouts": stage_totals["checkout_started_flag"],
         "purchases": purchases,
-        "revenue": revenue,
+        "revenue": reconciled_revenue,
         "average_order_value": average_order_value,
     }
 
