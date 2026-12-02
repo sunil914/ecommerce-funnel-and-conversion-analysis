@@ -89,6 +89,7 @@ EXPECTED_TOTALS = {
 }
 EXPECTED_REVENUE = Decimal("17016599.15")
 EXPECTED_AOV = Decimal("2080.01")
+EXPECTED_MONTHS = {f"2025-{month:02d}" for month in range(7, 13)}
 
 
 def sha256(payload: bytes) -> str:
@@ -132,6 +133,7 @@ def validate(payload: bytes) -> dict[str, Decimal | int]:
         )
 
     sessions: set[str] = set()
+    months: set[str] = set()
     stage_totals = {field: 0 for field in FLAG_FIELDS}
     revenue = Decimal("0")
     rows = 0
@@ -171,6 +173,8 @@ def validate(payload: bytes) -> dict[str, Decimal | int]:
                 f"month must be {expected_month} for {row['date']} "
                 f"on line {line_number}, got {row['month']!r}."
             )
+
+        months.add(row["month"])
 
         flags: dict[str, int] = {}
         for field in FLAG_FIELDS:
@@ -250,6 +254,13 @@ def validate(payload: bytes) -> dict[str, Decimal | int]:
             f"Expected 120,000 unique sessions, found {rows:,} rows "
             f"and {len(sessions):,} unique IDs."
         )
+    if months != EXPECTED_MONTHS:
+        missing = sorted(EXPECTED_MONTHS - months)
+        unexpected = sorted(months - EXPECTED_MONTHS)
+        raise ValueError(
+            "Month coverage mismatch: "
+            f"missing {missing or 'none'}, unexpected {unexpected or 'none'}."
+        )
     for field in (
         "visited_website_flag",
         "viewed_product_flag",
@@ -283,6 +294,7 @@ def validate(payload: bytes) -> dict[str, Decimal | int]:
 
     return {
         "sessions": rows,
+        "months": len(months),
         "website_visits": stage_totals["visited_website_flag"],
         "product_views": stage_totals["viewed_product_flag"],
         "carts": stage_totals["added_to_cart_flag"],
