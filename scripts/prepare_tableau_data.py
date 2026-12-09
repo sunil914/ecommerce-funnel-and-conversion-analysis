@@ -86,9 +86,11 @@ EXPECTED_TOTALS = {
     "added_to_cart_flag": 27_156,
     "checkout_started_flag": 16_234,
     "purchase_completed_flag": 8_181,
+    "discount_applied_flag": 4_462,
 }
 EXPECTED_REVENUE = Decimal("17016599.15")
 EXPECTED_AOV = Decimal("2080.01")
+EXPECTED_ORDER_VALUE_RANGE = (Decimal("499.0"), Decimal("4741.37"))
 EXPECTED_MONTHS = {f"2025-{month:02d}" for month in range(7, 13)}
 
 
@@ -232,9 +234,19 @@ def validate(payload: bytes) -> dict[str, Decimal | int]:
             raise ValueError(
                 f"Invalid order value or revenue on line {line_number}."
             ) from error
-        if order_value < 0 or row_revenue < 0:
+        if not order_value.is_finite() or not row_revenue.is_finite():
             raise ValueError(
-                f"Order value and revenue must be non-negative on line {line_number}."
+                f"Order value and revenue must be finite on line {line_number}."
+            )
+        minimum_order, maximum_order = EXPECTED_ORDER_VALUE_RANGE
+        if not minimum_order <= order_value <= maximum_order:
+            raise ValueError(
+                f"Order value must be between {minimum_order} and "
+                f"{maximum_order} on line {line_number}."
+            )
+        if row_revenue < 0:
+            raise ValueError(
+                f"Revenue must be non-negative on line {line_number}."
             )
 
         expected_revenue = Decimal("0")
@@ -267,6 +279,7 @@ def validate(payload: bytes) -> dict[str, Decimal | int]:
         "added_to_cart_flag",
         "checkout_started_flag",
         "purchase_completed_flag",
+        "discount_applied_flag",
     ):
         if stage_totals[field] != EXPECTED_TOTALS[field]:
             raise ValueError(
@@ -300,6 +313,7 @@ def validate(payload: bytes) -> dict[str, Decimal | int]:
         "carts": stage_totals["added_to_cart_flag"],
         "checkouts": stage_totals["checkout_started_flag"],
         "purchases": purchases,
+        "discounted_purchases": stage_totals["discount_applied_flag"],
         "revenue": reconciled_revenue,
         "average_order_value": average_order_value,
     }
