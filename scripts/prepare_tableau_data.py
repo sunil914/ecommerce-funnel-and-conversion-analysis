@@ -92,6 +92,7 @@ EXPECTED_REVENUE = Decimal("17016599.15")
 EXPECTED_AOV = Decimal("2080.01")
 EXPECTED_ORDER_VALUE_RANGE = (Decimal("499.0"), Decimal("4741.37"))
 EXPECTED_MONTHS = {f"2025-{month:02d}" for month in range(7, 13)}
+EXPECTED_UNIQUE_USERS = 112_352
 
 
 def sha256(payload: bytes) -> str:
@@ -134,7 +135,8 @@ def validate(payload: bytes) -> dict[str, Decimal | int]:
             f"Expected {EXPECTED_HEADERS}, got {reader.fieldnames}"
         )
 
-    sessions: set[str] = set()
+    sessions: set[int] = set()
+    users: set[str] = set()
     months: set[str] = set()
     stage_totals = {field: 0 for field in FLAG_FIELDS}
     revenue = Decimal("0")
@@ -143,17 +145,32 @@ def validate(payload: bytes) -> dict[str, Decimal | int]:
     for line_number, row in enumerate(reader, start=2):
         rows += 1
         session_id = row["session_id"]
-        if not session_id:
-            raise ValueError(f"Missing session_id on line {line_number}.")
-        if session_id in sessions:
+        if not session_id.isdecimal() or str(int(session_id)) != session_id:
+            raise ValueError(
+                f"session_id must be a canonical integer on line {line_number}."
+            )
+        session_number = int(session_id)
+        if not 1 <= session_number <= EXPECTED_TOTALS["sessions"]:
+            raise ValueError(
+                f"session_id must be between 1 and "
+                f"{EXPECTED_TOTALS['sessions']:,} on line {line_number}."
+            )
+        if session_number in sessions:
             raise ValueError(f"Duplicate session_id {session_id!r}.")
-        sessions.add(session_id)
+        sessions.add(session_number)
 
         for field in DIMENSION_FIELDS:
             if not row[field].strip():
                 raise ValueError(
                     f"{field} must not be blank on line {line_number}."
                 )
+
+        user_id = row["user_id"]
+        if len(user_id) != 6 or not user_id.isdecimal():
+            raise ValueError(
+                f"user_id must be a six-digit integer on line {line_number}."
+            )
+        users.add(user_id)
 
         for field, expected_values in EXPECTED_DIMENSION_DOMAINS.items():
             if row[field] not in expected_values:
@@ -265,6 +282,11 @@ def validate(payload: bytes) -> dict[str, Decimal | int]:
         raise ValueError(
             f"Expected 120,000 unique sessions, found {rows:,} rows "
             f"and {len(sessions):,} unique IDs."
+        )
+    if len(users) != EXPECTED_UNIQUE_USERS:
+        raise ValueError(
+            f"Expected {EXPECTED_UNIQUE_USERS:,} unique users, "
+            f"found {len(users):,}."
         )
     if months != EXPECTED_MONTHS:
         missing = sorted(EXPECTED_MONTHS - months)
