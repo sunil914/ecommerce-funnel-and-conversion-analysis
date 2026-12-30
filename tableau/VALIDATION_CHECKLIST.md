@@ -51,6 +51,19 @@ For Month, Channel, Campaign Type, Device, User Type, Region and Discount Applie
 - [ ] Average Order Value uses filtered purchases and returns null when purchases are zero.
 - [ ] Resetting filters restores the documented opening totals.
 
+### Discount Applied filter: verify the denominator
+
+Use these benchmarks from the committed synthetic session data. Clear all other filters and apply each discount selection separately. Compare the counts before comparing the rounded rates.
+
+| Discount Applied | Sessions | Product views | Carts | Checkouts | Purchases | Purchases per session |
+|---|---:|---:|---:|---:|---:|---:|
+| No | 115,538 | 73,408 | 22,694 | 11,772 | 3,719 | 3.22% |
+| Yes | 4,462 | 4,462 | 4,462 | 4,462 | 4,462 | 100.00% |
+
+- [ ] For **Yes**, verify all stages show 4,462. Under the source rules, a discount can only be recorded on a completed purchase, so this selection excludes all non-purchases by definition. Label it as a completed-purchase slice; do not present 100% as funnel performance or evidence of discount uplift.
+- [ ] For **No**, verify the denominator includes both sessions without a purchase and purchases without a discount. Do not label it as a control group.
+- [ ] Clear Discount Applied and verify the opening population returns to 120,000 sessions and 8,181 purchases (6.82%).
+
 ## 4. Interaction and interpretation tests
 
 - [ ] Selecting a channel, campaign or region updates all compatible worksheets.
